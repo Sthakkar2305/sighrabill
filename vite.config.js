@@ -81,8 +81,6 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
         globIgnores: [
           '**/AnalyticsPage-*.js',
-          '**/QrManagementPage-*.js',
-          '**/SuperAdminPage-*.js',
         ],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/offline\.html$/],
@@ -93,13 +91,14 @@ export default defineConfig({
             handler: 'NetworkOnly',
           },
           {
-            urlPattern: /\/assets\/(?:AnalyticsPage|QrManagementPage|SuperAdminPage)-.*\.js$/i,
-            handler: 'StaleWhileRevalidate',
+            urlPattern: /\/assets\/AnalyticsPage-.*\.js$/i,
+            handler: 'NetworkFirst',
             options: {
-              cacheName: 'admin-lazy-chunks',
+              cacheName: 'admin-lazy-chunks-v2',
+              networkTimeoutSeconds: 5,
               expiration: {
-                maxEntries: 8,
-                maxAgeSeconds: 60 * 60 * 24 * 14,
+                maxEntries: 4,
+                maxAgeSeconds: 60 * 60 * 24 * 7,
               },
             },
           },

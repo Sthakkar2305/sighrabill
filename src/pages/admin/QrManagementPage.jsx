@@ -67,13 +67,20 @@ export default function QrManagementPage() {
 
   useEffect(() => {
     const canvas = previewCanvasRef.current;
-    if (!canvas) return;
-    QRCode.toCanvas(canvas, menuUrl, {
-      width: 240,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#0F172A', light: '#FFFFFF' },
-    }).catch(() => {});
+    if (!canvas || !menuUrl) return;
+    try {
+      const maybePromise = QRCode.toCanvas(canvas, menuUrl, {
+        width: 240,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#0F172A', light: '#FFFFFF' },
+      });
+      if (maybePromise && typeof maybePromise.catch === 'function') {
+        maybePromise.catch(() => {});
+      }
+    } catch {
+      // Ignore synchronous canvas errors so the page remains usable
+    }
   }, [menuUrl]);
 
   const handleCopyMenuUrl = async () => {
