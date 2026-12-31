@@ -985,7 +985,7 @@ export default function SuperAdminPage() {
           {shops.map((s) => {
             const themeInfo = THEME_PRESETS.find((t) => t.id === s.theme_preset) || THEME_PRESETS[0];
             const isSuspended = s.license_status === 'SUSPENDED';
-            const shopPath = s.slug === 'default' ? '/' : `/s/${encodeURIComponent(s.slug)}`;
+            const shopPath = `/s/${encodeURIComponent(s.slug)}`;
             const shopUrl = typeof window !== 'undefined' ? `${window.location.origin}${shopPath}` : shopPath;
             return (
               <Card key={s.id}>

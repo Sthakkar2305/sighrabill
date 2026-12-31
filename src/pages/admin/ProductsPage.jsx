@@ -275,7 +275,11 @@ export default function ProductsPage() {
     <div>
       <PageHeader
         title="Products & Inventory"
-        description="Manage prices, profit margins, and stock availability."
+        description={
+          shopContext?.shop_name
+            ? `Manage prices, profit margins, and stock for ${shopContext.shop_name}.`
+            : 'Manage prices, profit margins, and stock availability.'
+        }
         actions={
           <>
             <Button

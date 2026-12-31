@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import {
   CheckCircle2,
   ChefHat,
@@ -74,6 +74,8 @@ const STATUS_DISPLAY = {
 export default function TrackOrderPage() {
   const { orderId } = useParams();
   const location = useLocation();
+  const outletContext = useOutletContext() || {};
+  const setShopSlug = outletContext.setShopSlug;
 
   const initialReceipt =
     location.state?.orderReceipt?.order_id === orderId
@@ -87,6 +89,14 @@ export default function TrackOrderPage() {
   const [notFound, setNotFound] = useState(false);
   const [liveState, setLiveState] = useState('LIVE');
   const [qrBroken, setQrBroken] = useState(false);
+
+  const menuBackPath = order?.shop_slug
+    ? ROUTES.shopMenu(order.shop_slug)
+    : ROUTES.HOME;
+
+  useEffect(() => {
+    setShopSlug?.(order?.shop_slug || '');
+  }, [order?.shop_slug, setShopSlug]);
 
   const loadOrder = useCallback(
     async ({ silent = false } = {}) => {
@@ -166,8 +176,8 @@ export default function TrackOrderPage() {
             title="Order not found"
             description="Check your tracking link or show your order confirmation at the counter."
             action={
-              <Link to={ROUTES.ORDER}>
-                <Button size="sm">Back to Menu</Button>
+              <Link to={menuBackPath}>
+                <Button size="sm">{order?.shop_slug ? 'Back to Menu' : 'Home'}</Button>
               </Link>
             }
           />
@@ -205,8 +215,8 @@ export default function TrackOrderPage() {
             title="Order unavailable"
             description="Please check your link or ask at the counter."
             action={
-              <Link to={ROUTES.HOME}>
-                <Button size="sm">Back to Menu</Button>
+              <Link to={menuBackPath}>
+                <Button size="sm">{order?.shop_slug ? 'Back to Menu' : 'Home'}</Button>
               </Link>
             }
           />

@@ -1,4 +1,3 @@
-import { env } from '../config/env';
 import { apiRequest } from './api';
 
 export function mapOrderError(error) {
@@ -22,17 +21,23 @@ export function mapOrderError(error) {
 }
 
 export async function placePublicOrder({
-  shopSlug = env.shopSlug,
+  shopSlug,
   items,
   idempotencyKey,
   customerName = null,
   customerPhone = null,
 }) {
+  const cleanSlug = String(shopSlug || '').trim().toLowerCase();
+  if (!cleanSlug) {
+    const err = new Error('Store QR link is required.');
+    err.refreshMenu = false;
+    throw err;
+  }
   try {
     return await apiRequest('/api/public/orders', {
       method: 'POST',
       body: {
-        shopSlug,
+        shopSlug: cleanSlug,
         items: items.map((entry) => ({
           item_id: entry.itemId,
           quantity: entry.quantity,

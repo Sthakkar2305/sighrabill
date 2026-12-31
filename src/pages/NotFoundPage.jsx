@@ -13,7 +13,7 @@ export default function NotFoundPage() {
           </div>
           <h1 className="text-lg font-semibold text-slate-900">Page not found</h1>
           <Link to={ROUTES.HOME} className="inline-block mt-5">
-            <Button variant="primary">View Menu</Button>
+            <Button variant="primary">Go Home</Button>
           </Link>
         </CardContent>
       </Card>

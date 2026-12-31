@@ -11,11 +11,13 @@ const SECONDARY_ITEMS = ADMIN_NAV_ITEMS.filter((item) => !item.mobilePrimary);
 export function MobileBottomNav({
   moreOpen,
   setMoreOpen,
+  shopSlug,
   role,
   hasPin,
   onLock,
   onSignOut,
 }) {
+  const menuPath = shopSlug ? ROUTES.shopMenu(shopSlug) : ROUTES.HOME;
   const location = useLocation();
   const visibleSecondary = SECONDARY_ITEMS.filter(
     (item) => !item.superAdminOnly || role === 'super_admin'
@@ -94,7 +96,9 @@ export function MobileBottomNav({
 
         <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col gap-2">
           <Link
-            to={ROUTES.ORDER}
+            to={menuPath}
+            target="_blank"
+            rel="noopener noreferrer"
             onClick={() => setMoreOpen(false)}
             className="flex items-center gap-3 px-3.5 h-11 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >

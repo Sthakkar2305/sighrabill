@@ -19,6 +19,7 @@ export function CustomerLayout() {
 
   const showLogo = shop?.shop_logo_url && !logoFailed;
   const shopName = shop?.shop_name || 'Menu';
+  const homeLink = shop?.shop_slug ? ROUTES.shopMenu(shop.shop_slug) : ROUTES.HOME;
 
   return (
     <div className="min-h-dvh flex flex-col bg-slate-50 overflow-x-hidden">
@@ -27,11 +28,7 @@ export function CustomerLayout() {
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 h-14 flex items-center">
         <div className="max-w-3xl w-full mx-auto flex items-center justify-between gap-3">
           <Link
-            to={
-              shop?.shop_slug && shop.shop_slug !== 'default'
-                ? ROUTES.shopMenu(shop.shop_slug)
-                : ROUTES.HOME
-            }
+            to={homeLink}
             className="flex items-center gap-2.5 min-w-0"
           >
             {showLogo ? (

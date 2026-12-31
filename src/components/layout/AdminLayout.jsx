@@ -30,6 +30,9 @@ export function AdminLayout() {
     await signOut();
     navigate(ROUTES.ADMIN.LOGIN, { replace: true });
   };
+  const shopMenuPath = shopContext?.shop_slug
+    ? ROUTES.shopMenu(shopContext.shop_slug)
+    : ROUTES.HOME;
 
   return (
     <div className="min-h-dvh flex bg-slate-50 overflow-x-hidden">
@@ -37,6 +40,7 @@ export function AdminLayout() {
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebar}
         shopName={shopContext?.shop_name}
+        shopSlug={shopContext?.shop_slug}
         role={shopContext?.role}
         hasPin={Boolean(shopContext?.has_counter_pin)}
         onLock={lockCounter}
@@ -77,7 +81,7 @@ export function AdminLayout() {
                 <Lock className="h-4 w-4" />
               </Button>
             )}
-            <Link to={ROUTES.ORDER} className="hidden sm:inline-flex">
+            <Link to={shopMenuPath} target="_blank" rel="noopener noreferrer" className="hidden sm:inline-flex">
               <Button variant="secondary" size="sm">
                 <ExternalLink className="h-4 w-4" />
                 Menu
@@ -111,6 +115,7 @@ export function AdminLayout() {
       <MobileBottomNav
         moreOpen={mobileMenuOpen}
         setMoreOpen={setMobileMenuOpen}
+        shopSlug={shopContext?.shop_slug}
         role={shopContext?.role}
         hasPin={Boolean(shopContext?.has_counter_pin)}
         onLock={lockCounter}

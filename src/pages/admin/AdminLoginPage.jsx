@@ -160,7 +160,7 @@ export default function AdminLoginPage() {
             className="inline-flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900 min-h-[44px]"
           >
             <ArrowLeft className="h-4 w-4" />
-            View Menu
+            Home
           </Link>
         </div>
       </div>

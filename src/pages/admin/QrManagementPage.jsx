@@ -44,9 +44,8 @@ export default function QrManagementPage() {
   const shopSlug = shopContext?.shop_slug || env.shopSlug;
   const paymentQrUrl = shopContext?.payment_qr_url || '';
 
-  // Each shop automatically gets its own unique URL on the single Vercel deployment
-  const shopPath =
-    shopSlug && shopSlug !== 'default' ? ROUTES.shopMenu(shopSlug) : ROUTES.HOME;
+  // Every shop — including default — gets its own isolated QR URL (/s/<slug>)
+  const shopPath = shopSlug ? ROUTES.shopMenu(shopSlug) : ROUTES.HOME;
   const menuUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}${shopPath}`
@@ -166,7 +165,7 @@ export default function QrManagementPage() {
                 <div>
                   <CardTitle>Customer Menu QR</CardTitle>
                   <CardDescription>
-                    Opens your menu directly for instant ordering.
+                    Customers scanning this QR see only {shopName} items.
                   </CardDescription>
                 </div>
               </div>

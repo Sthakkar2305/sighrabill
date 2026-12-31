@@ -8,6 +8,7 @@ import {
   AlertCircle,
   RefreshCw,
   Clock,
+  QrCode,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -34,7 +35,13 @@ import { cn } from '../../utils/cn';
 export default function MenuPage() {
   const navigate = useNavigate();
   const { shopSlug: routeShopSlug } = useParams();
-  const activeShopSlug = (routeShopSlug || env.shopSlug).trim().toLowerCase();
+  // Only fall back to env.shopSlug when configured explicitly to a specific non-default store.
+  // In multi-shop mode, bare `/` or `/order` never leaks the default store's items.
+  const singleShopOverride =
+    env.shopSlug && env.shopSlug !== 'default' ? env.shopSlug : '';
+  const activeShopSlug = (routeShopSlug || singleShopOverride)
+    .trim()
+    .toLowerCase();
   const outletContext = useOutletContext() || {};
   const setShop = outletContext.setShop;
   const isOnline = useOnlineStatus();
@@ -42,8 +49,9 @@ export default function MenuPage() {
   const [shopData, setShopData] = useState(null);
   const [categories, setCategories] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(activeShopSlug));
   const [error, setError] = useState('');
+  const [notFound, setNotFound] = useState(false);
 
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState('ALL');
@@ -61,14 +69,28 @@ export default function MenuPage() {
   const ensureIdempotencyKey = useCartStore((s) => s.ensureIdempotencyKey);
 
   useEffect(() => {
-    setActiveShopSlug(activeShopSlug);
+    setShopData(null);
+    setShop?.(null);
+    setCategories([]);
+    setMenuItems([]);
+    setError('');
+    setNotFound(false);
     setActiveCategory('ALL');
     setSearch('');
-  }, [activeShopSlug, setActiveShopSlug]);
+    setCartOpen(false);
+    if (activeShopSlug) {
+      setActiveShopSlug(activeShopSlug);
+    }
+  }, [activeShopSlug, setActiveShopSlug, setShop]);
 
   const loadMenu = useCallback(async () => {
+    if (!activeShopSlug) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
+    setNotFound(false);
     try {
       const data = await fetchPublicMenu(activeShopSlug);
       setShopData(data.shop);
@@ -86,8 +108,17 @@ export default function MenuPage() {
       if (changes.priceUpdated > 0) {
         toast('Cart prices updated.');
       }
-    } catch {
-      setError('Unable to load menu right now.');
+    } catch (err) {
+      setShopData(null);
+      setShop?.(null);
+      setCategories([]);
+      setMenuItems([]);
+      if (err?.status === 404) {
+        setNotFound(true);
+        setError('Store not found.');
+      } else {
+        setError('Unable to load menu right now.');
+      }
     } finally {
       setLoading(false);
     }
@@ -177,12 +208,13 @@ export default function MenuPage() {
         customerPhone,
       });
 
-      saveOrderReceipt(receipt);
+      const receiptWithSlug = { ...receipt, shop_slug: activeShopSlug };
+      saveOrderReceipt(receiptWithSlug);
       clearCart();
       setCartOpen(false);
       toast.success(`Token #${receipt.token_number}`);
       navigate(ROUTES.trackOrder(receipt.order_id), {
-        state: { orderReceipt: receipt },
+        state: { orderReceipt: receiptWithSlug },
         replace: true,
       });
     } catch (err) {
@@ -195,6 +227,18 @@ export default function MenuPage() {
       setSubmitting(false);
     }
   };
+
+  if (!activeShopSlug) {
+    return (
+      <div className="pt-12 pb-6">
+        <EmptyState
+          icon={QrCode}
+          title="Scan store QR code"
+          description="Open a store's QR link to view its items and place an order."
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3.5">
@@ -288,11 +332,18 @@ export default function MenuPage() {
         <EmptyState
           icon={AlertCircle}
           title={error}
+          description={
+            notFound
+              ? 'Please scan the store QR code again.'
+              : undefined
+          }
           action={
-            <Button variant="secondary" size="sm" onClick={loadMenu}>
-              <RefreshCw className="h-4 w-4" />
-              Retry
-            </Button>
+            !notFound ? (
+              <Button variant="secondary" size="sm" onClick={loadMenu}>
+                <RefreshCw className="h-4 w-4" />
+                Retry
+              </Button>
+            ) : null
           }
         />
       ) : menuItems.length === 0 ? (

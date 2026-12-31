@@ -287,7 +287,11 @@ export default async function handler(req, res) {
     // PUBLIC ROUTES (zero login required; never expose cost/profit/phone)
     // ------------------------------------------------------------------
     if (pathname === '/api/public/menu' && method === 'GET') {
-      const shop = await getActiveShop(sql, slug);
+      const requestedSlug = (url.searchParams.get('slug') || '').trim().toLowerCase();
+      if (!requestedSlug) {
+        return sendJson(res, 400, { error: 'Store QR link is required.' });
+      }
+      const shop = await getActiveShop(sql, requestedSlug);
       if (!shop || !isLicenseActive(shop)) {
         return sendJson(res, 404, { error: 'Menu unavailable.' });
       }
@@ -326,7 +330,12 @@ export default async function handler(req, res) {
 
     if (pathname === '/api/public/orders' && method === 'POST') {
       const body = await readJsonBody(req);
-      const targetSlug = (body.shopSlug || slug).trim();
+      const targetSlug = String(body.shopSlug || url.searchParams.get('slug') || '')
+        .trim()
+        .toLowerCase();
+      if (!targetSlug) {
+        return sendJson(res, 400, { error: 'Store QR link is required.' });
+      }
       const shop = await getActiveShop(sql, targetSlug);
       if (!shop || !isLicenseActive(shop)) {
         return sendJson(res, 403, { error: 'Menu unavailable.' });
@@ -367,6 +376,7 @@ export default async function handler(req, res) {
         sql`
           SELECT
             o.id AS order_id,
+            s.slug AS shop_slug,
             o.token_number,
             o.token_date,
             o.bill_number,

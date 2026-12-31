@@ -59,11 +59,13 @@ export function AdminSidebar({
   collapsed,
   onToggleCollapse,
   shopName,
+  shopSlug,
   role,
   hasPin,
   onLock,
   onSignOut,
 }) {
+  const menuPath = shopSlug ? ROUTES.shopMenu(shopSlug) : ROUTES.HOME;
   return (
     <aside
       className={cn(
@@ -130,7 +132,7 @@ export function AdminSidebar({
           </button>
         )}
         <Link
-          to={ROUTES.ORDER}
+          to={menuPath}
           target="_blank"
           rel="noopener noreferrer"
           title={collapsed ? 'Open customer menu' : undefined}
