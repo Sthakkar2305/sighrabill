@@ -18,7 +18,6 @@ const DashboardPage = lazy(() => import('../pages/admin/DashboardPage'));
 const OrdersPage = lazy(() => import('../pages/admin/OrdersPage'));
 const QuickBillingPage = lazy(() => import('../pages/admin/QuickBillingPage'));
 const ProductsPage = lazy(() => import('../pages/admin/ProductsPage'));
-const CategoriesPage = lazy(() => import('../pages/admin/CategoriesPage'));
 const AnalyticsPage = lazy(() => import('../pages/admin/AnalyticsPage'));
 const QrManagementPage = lazy(() => import('../pages/admin/QrManagementPage'));
 const SettingsPage = lazy(() => import('../pages/admin/SettingsPage'));
@@ -58,7 +57,7 @@ export function AppRouter() {
             <Route path="orders" element={<OrdersPage />} />
             <Route path="billing" element={<QuickBillingPage />} />
             <Route path="products" element={<ProductsPage />} />
-            <Route path="categories" element={<CategoriesPage />} />
+            <Route path="categories" element={<Navigate to={ROUTES.ADMIN.PRODUCTS} replace />} />
             <Route path="analytics" element={<AnalyticsPage />} />
             <Route path="qr" element={<QrManagementPage />} />
             <Route path="settings" element={<SettingsPage />} />

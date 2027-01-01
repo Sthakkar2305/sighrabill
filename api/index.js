@@ -124,6 +124,29 @@ function normalizeFeatureFlags(raw) {
   };
 }
 
+async function ensureDefaultCategoryId(sql, shopId) {
+  const existing = await sql`
+    SELECT id FROM public.categories
+    WHERE shop_id = ${shopId}::UUID
+    ORDER BY sort_order ASC, created_at ASC
+    LIMIT 1
+  `;
+  if (existing[0]?.id) return existing[0].id;
+
+  await sql`
+    INSERT INTO public.categories (shop_id, name, sort_order, is_demo)
+    VALUES (${shopId}::UUID, 'General', 0, false)
+    ON CONFLICT (shop_id, lower(btrim(name))) DO NOTHING
+  `;
+  const created = await sql`
+    SELECT id FROM public.categories
+    WHERE shop_id = ${shopId}::UUID
+    ORDER BY sort_order ASC, created_at ASC
+    LIMIT 1
+  `;
+  return created[0]?.id || null;
+}
+
 async function getActiveShop(sql, slug) {
   const rows = await sql`
     SELECT
@@ -737,9 +760,28 @@ export default async function handler(req, res) {
           }
         }
         const body = await readJsonBody(req);
+        const itemName = String(body.name || '').trim();
+        const costRaw = body.costPrice === '' || body.costPrice === null || body.costPrice === undefined ? 0 : Number(body.costPrice);
+        const sellRaw = Number(body.sellingPrice);
+        if (!itemName || itemName.length > 120) {
+          return sendJson(res, 400, { error: 'Product name is required (max 120 characters).' });
+        }
+        if (!Number.isFinite(costRaw) || costRaw < 0 || !Number.isFinite(sellRaw) || sellRaw < 0) {
+          return sendJson(res, 400, { error: 'Prices must be 0 or higher.' });
+        }
         const cleanUrl = String(body.imageUrl || '').trim() || null;
         if (!isValidHttpUrl(cleanUrl)) {
           return sendJson(res, 400, { error: 'Image URL must start with http:// or https://' });
+        }
+        let categoryId = isValidUuid(body.categoryId) ? body.categoryId : null;
+        if (categoryId) {
+          const checkCat = await sql`
+            SELECT id FROM public.categories WHERE shop_id = ${shopId}::UUID AND id = ${categoryId}::UUID LIMIT 1
+          `;
+          if (!checkCat[0]) categoryId = null;
+        }
+        if (!categoryId) {
+          categoryId = await ensureDefaultCategoryId(sql, shopId);
         }
         const rows = await sql`
           INSERT INTO public.items (
@@ -748,12 +790,12 @@ export default async function handler(req, res) {
           )
           VALUES (
             ${shopId}::UUID,
-            ${body.categoryId}::UUID,
-            ${String(body.name || '').trim()},
-            ${Number(body.costPrice)},
-            ${Number(body.sellingPrice)},
+            ${categoryId}::UUID,
+            ${itemName},
+            ${Number(costRaw.toFixed(2))},
+            ${Number(sellRaw.toFixed(2))},
             ${Boolean(body.inStock ?? true)},
-            ${String(body.icon || '🍽️').trim().slice(0, 16) || '🍽️'},
+            ${String(body.icon || '🛍️').trim().slice(0, 16) || '🛍️'},
             ${cleanUrl},
             false
           )
@@ -787,19 +829,29 @@ export default async function handler(req, res) {
 
         if (method === 'PATCH') {
           const body = await readJsonBody(req);
+          const itemName = String(body.name || '').trim();
+          const costRaw = body.costPrice === '' || body.costPrice === null || body.costPrice === undefined ? 0 : Number(body.costPrice);
+          const sellRaw = Number(body.sellingPrice);
+          if (!itemName || itemName.length > 120) {
+            return sendJson(res, 400, { error: 'Product name is required (max 120 characters).' });
+          }
+          if (!Number.isFinite(costRaw) || costRaw < 0 || !Number.isFinite(sellRaw) || sellRaw < 0) {
+            return sendJson(res, 400, { error: 'Prices must be 0 or higher.' });
+          }
           const cleanUrl = String(body.imageUrl || '').trim() || null;
           if (!isValidHttpUrl(cleanUrl)) {
             return sendJson(res, 400, { error: 'Image URL must start with http:// or https://' });
           }
+          const requestedCat = isValidUuid(body.categoryId) ? body.categoryId : null;
           const rows = await sql`
             UPDATE public.items
             SET
-              category_id = ${body.categoryId}::UUID,
-              name = ${String(body.name || '').trim()},
-              cost_price = ${Number(body.costPrice)},
-              selling_price = ${Number(body.sellingPrice)},
+              category_id = COALESCE(${requestedCat}::UUID, category_id),
+              name = ${itemName},
+              cost_price = ${Number(costRaw.toFixed(2))},
+              selling_price = ${Number(sellRaw.toFixed(2))},
               in_stock = ${Boolean(body.inStock)},
-              icon = ${String(body.icon || '🍽️').trim().slice(0, 16) || '🍽️'},
+              icon = ${String(body.icon || '🛍️').trim().slice(0, 16) || '🛍️'},
               image_url = ${cleanUrl}
             WHERE shop_id = ${shopId}::UUID AND id = ${id}::UUID
             RETURNING id, shop_id, category_id, name, cost_price, selling_price,

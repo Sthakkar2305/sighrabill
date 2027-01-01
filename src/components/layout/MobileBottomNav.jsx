@@ -70,8 +70,8 @@ export function MobileBottomNav({
       <Modal
         open={moreOpen}
         onClose={() => setMoreOpen(false)}
-        title="More Admin Tools"
-        description="Categories, analytics, QR codes, and shop settings"
+        title="More Tools"
+        description="QR code, sales reports, and shop settings"
       >
         <div className="grid grid-cols-2 gap-2.5">
           {visibleSecondary.map(({ id, label, to, icon: Icon }) => (

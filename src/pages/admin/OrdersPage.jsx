@@ -330,8 +330,8 @@ export default function OrdersPage() {
   return (
     <div>
       <PageHeader
-        title="Live Orders"
-        description="Unified real-time queue for QR self-orders and walk-in counter bills."
+        title="Bills & Orders"
+        description="Search by Bill No, item, or phone to update status, print bills, or return items."
         actions={
           <>
             <Badge

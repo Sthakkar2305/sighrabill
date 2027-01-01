@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Package,
   Plus,
@@ -9,7 +8,6 @@ import {
   RefreshCw,
   AlertCircle,
   ShieldCheck,
-  Tags,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -27,7 +25,6 @@ import {
 } from '../../components/ui';
 import { ProductFormModal } from '../../components/catalog/ProductFormModal';
 import {
-  fetchCategories,
   fetchItems,
   createItem,
   updateItem,
@@ -35,7 +32,6 @@ import {
   deleteItem,
 } from '../../lib/catalog';
 import { useAuthStore } from '../../store/useAuthStore';
-import { ROUTES } from '../../config/constants';
 import {
   calculateMarginPercent,
   calculateProfit,
@@ -68,7 +64,7 @@ function ProductThumb({ icon, imageUrl }) {
       className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-lg shrink-0 select-none"
       aria-hidden="true"
     >
-      {icon || '🍽️'}
+      {icon || '🛍️'}
     </div>
   );
 }
@@ -97,7 +93,7 @@ function StockToggle({ inStock, disabled, onClick, label }) {
         )}
         aria-hidden="true"
       />
-      {inStock ? 'In Stock' : 'Out of Stock'}
+      {inStock ? 'In Stock' : 'Sold Out'}
     </button>
   );
 }
@@ -109,13 +105,11 @@ export default function ProductsPage() {
   const currency = shopContext?.currency || 'INR';
   const timezone = shopContext?.timezone;
 
-  const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [stockFilter, setStockFilter] = useState('ALL');
 
   const [formOpen, setFormOpen] = useState(false);
@@ -131,11 +125,7 @@ export default function ProductsPage() {
     setLoading(true);
     setError('');
     try {
-      const [cats, prods] = await Promise.all([
-        fetchCategories(shopId),
-        fetchItems(shopId),
-      ]);
-      setCategories(cats);
+      const prods = await fetchItems(shopId);
       setItems(prods);
     } catch (err) {
       setError(err.message || 'Could not load products.');
@@ -147,12 +137,6 @@ export default function ProductsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
-
-  const categoryMap = useMemo(() => {
-    const map = new Map();
-    for (const c of categories) map.set(c.id, c.name);
-    return map;
-  }, [categories]);
 
   const stats = useMemo(() => {
     let inStockCount = 0;
@@ -169,26 +153,17 @@ export default function ProductsPage() {
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
-      if (categoryFilter !== 'ALL' && item.category_id !== categoryFilter) {
-        return false;
-      }
       if (stockFilter === 'IN_STOCK' && !item.in_stock) return false;
       if (stockFilter === 'OUT_OF_STOCK' && item.in_stock) return false;
       if (!q) return true;
-      const catName = (categoryMap.get(item.category_id) || '').toLowerCase();
       return (
         item.name.toLowerCase().includes(q) ||
-        item.id.toLowerCase().startsWith(q) ||
-        catName.includes(q)
+        item.id.toLowerCase().startsWith(q)
       );
     });
-  }, [items, search, categoryFilter, stockFilter, categoryMap]);
+  }, [items, search, stockFilter]);
 
   const openAddModal = () => {
-    if (categories.length === 0) {
-      toast.error('Create a category first before adding products.');
-      return;
-    }
     setEditingProduct(null);
     setFormOpen(true);
   };
@@ -198,27 +173,31 @@ export default function ProductsPage() {
     setFormOpen(true);
   };
 
-  const handleSaveProduct = async (payload) => {
+  const handleSaveProduct = async (payload, { addAnother = false } = {}) => {
     if (!shopId || !isAdmin) return;
     setSaving(true);
     try {
       if (payload.id) {
-        const updated = await updateItem({ shopId, ...payload });
+        const updated = await updateItem(payload);
         setItems((prev) =>
           prev
             .map((item) => (item.id === updated.id ? updated : item))
             .sort((a, b) => a.name.localeCompare(b.name))
         );
         toast.success('Product updated');
+        setFormOpen(false);
+        setEditingProduct(null);
       } else {
-        const created = await createItem({ shopId, ...payload });
+        const created = await createItem(payload);
         setItems((prev) =>
           [...prev, created].sort((a, b) => a.name.localeCompare(b.name))
         );
-        toast.success('Product added');
+        toast.success(`Added "${created.name}"`);
+        if (!addAnother) {
+          setFormOpen(false);
+          setEditingProduct(null);
+        }
       }
-      setFormOpen(false);
-      setEditingProduct(null);
     } finally {
       setSaving(false);
     }
@@ -229,7 +208,6 @@ export default function ProductsPage() {
     setTogglingIds((prev) => new Set(prev).add(item.id));
     try {
       const updated = await toggleItemStock({
-        shopId,
         id: item.id,
         inStock: !item.in_stock,
       });
@@ -242,8 +220,8 @@ export default function ProductsPage() {
       );
       toast.success(
         updated.in_stock
-          ? `${item.name} marked In Stock`
-          : `${item.name} marked Out of Stock`
+          ? `${item.name} is In Stock`
+          : `${item.name} marked Sold Out`
       );
     } catch (err) {
       toast.error(err.message || 'Could not update stock status.');
@@ -260,7 +238,7 @@ export default function ProductsPage() {
     if (!shopId || !deletingProduct || !isAdmin) return;
     setDeleting(true);
     try {
-      await deleteItem({ shopId, id: deletingProduct.id });
+      await deleteItem({ id: deletingProduct.id });
       setItems((prev) => prev.filter((row) => row.id !== deletingProduct.id));
       toast.success('Product deleted');
       setDeletingProduct(null);
@@ -274,11 +252,11 @@ export default function ProductsPage() {
   return (
     <div>
       <PageHeader
-        title="Products & Inventory"
+        title="Products"
         description={
           shopContext?.shop_name
-            ? `Manage prices, profit margins, and stock for ${shopContext.shop_name}.`
-            : 'Manage prices, profit margins, and stock availability.'
+            ? `Add items directly for ${shopContext.shop_name}. No categories needed.`
+            : 'Add items directly with name and price. No categories needed.'
         }
         actions={
           <>
@@ -304,7 +282,7 @@ export default function ProductsPage() {
       {!isAdmin && (
         <div className="mb-4 rounded-xl bg-slate-100 border border-slate-200 px-4 py-3 text-xs text-slate-600 flex items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-slate-500 shrink-0" />
-          Read-only view. Only owner or admin accounts can modify products or stock.
+          View only. Ask the shop owner to add or edit products.
         </div>
       )}
 
@@ -313,7 +291,7 @@ export default function ProductsPage() {
           <Card>
             <CardContent className="p-3 sm:p-4">
               <div className="text-[11px] sm:text-xs text-slate-500 truncate">
-                Total Products
+                Total Items
               </div>
               <div className="text-lg sm:text-2xl font-semibold text-slate-900 tabular-nums mt-0.5">
                 {stats.total}
@@ -333,7 +311,7 @@ export default function ProductsPage() {
           <Card>
             <CardContent className="p-3 sm:p-4">
               <div className="text-[11px] sm:text-xs text-slate-500 truncate">
-                Out of Stock
+                Sold Out
               </div>
               <div className="text-lg sm:text-2xl font-semibold text-slate-600 tabular-nums mt-0.5">
                 {stats.outOfStock}
@@ -343,46 +321,34 @@ export default function ProductsPage() {
         </div>
       )}
 
-      <Card className="mb-4">
-        <CardHeader className="border-b-0">
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-            <div className="sm:col-span-6">
-              <Input
-                leftIcon={Search}
-                placeholder="Search by product name, ID, or category…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label="Search products"
-              />
+      {items.length > 0 && (
+        <Card className="mb-4">
+          <CardHeader className="border-b-0">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div className="sm:col-span-8">
+                <Input
+                  leftIcon={Search}
+                  placeholder="Search items…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  aria-label="Search products"
+                />
+              </div>
+              <div className="sm:col-span-4">
+                <Select
+                  value={stockFilter}
+                  onChange={(e) => setStockFilter(e.target.value)}
+                  aria-label="Filter by stock status"
+                >
+                  <option value="ALL">All Items</option>
+                  <option value="IN_STOCK">In Stock Only</option>
+                  <option value="OUT_OF_STOCK">Sold Out Only</option>
+                </Select>
+              </div>
             </div>
-            <div className="sm:col-span-3">
-              <Select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                aria-label="Filter by category"
-              >
-                <option value="ALL">All Categories</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="sm:col-span-3">
-              <Select
-                value={stockFilter}
-                onChange={(e) => setStockFilter(e.target.value)}
-                aria-label="Filter by stock status"
-              >
-                <option value="ALL">All Stock</option>
-                <option value="IN_STOCK">In Stock</option>
-                <option value="OUT_OF_STOCK">Out of Stock</option>
-              </Select>
-            </div>
-          </div>
-        </CardHeader>
-      </Card>
+          </CardHeader>
+        </Card>
+      )}
 
       {loading ? (
         <Card>
@@ -408,36 +374,18 @@ export default function ProductsPage() {
             />
           </CardContent>
         </Card>
-      ) : categories.length === 0 ? (
-        <Card>
-          <CardContent>
-            <EmptyState
-              icon={Tags}
-              title="Create a category first"
-              description="Products must belong to a category so the customer menu stays organized."
-              action={
-                <Link to={ROUTES.ADMIN.CATEGORIES}>
-                  <Button size="sm">
-                    <Tags className="h-4 w-4" />
-                    Go to Categories
-                  </Button>
-                </Link>
-              }
-            />
-          </CardContent>
-        </Card>
       ) : items.length === 0 ? (
         <Card>
           <CardContent>
             <EmptyState
               icon={Package}
               title="No products yet"
-              description="Add your first product with cost price and selling price to track per-unit profit automatically."
+              description="Tap Add Product and enter your item name and price. It shows up immediately in Quick Bill and your store QR menu."
               action={
                 isAdmin ? (
-                  <Button size="sm" onClick={openAddModal}>
+                  <Button size="md" onClick={openAddModal}>
                     <Plus className="h-4 w-4" />
-                    Add Product
+                    Add First Product
                   </Button>
                 ) : null
               }
@@ -449,19 +397,18 @@ export default function ProductsPage() {
           <CardContent>
             <EmptyState
               icon={Search}
-              title="No matching products"
-              description="Try clearing your search term or changing the category and stock filters."
+              title="No matching items"
+              description="Clear your search to see all products."
               action={
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={() => {
                     setSearch('');
-                    setCategoryFilter('ALL');
                     setStockFilter('ALL');
                   }}
                 >
-                  Clear Filters
+                  Show All
                 </Button>
               }
             />
@@ -476,9 +423,8 @@ export default function ProductsPage() {
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-medium text-slate-500">
                     <th className="py-3 px-4">Product</th>
-                    <th className="py-3 px-4">Category</th>
                     <th className="py-3 px-4 text-right">Cost</th>
-                    <th className="py-3 px-4 text-right">Selling</th>
+                    <th className="py-3 px-4 text-right">Selling Price</th>
                     <th className="py-3 px-4 text-right">Profit / Unit</th>
                     <th className="py-3 px-4 text-right">Margin</th>
                     <th className="py-3 px-4">Stock</th>
@@ -514,21 +460,15 @@ export default function ProductsPage() {
                                 )}
                               </div>
                               <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
-                                ID {item.id.slice(0, 8)} ·{' '}
                                 {formatDateTime(item.created_at, timezone)}
                               </div>
                             </div>
                           </div>
                         </td>
-                        <td className="py-3 px-4">
-                          <Badge tone="neutral">
-                            {categoryMap.get(item.category_id) || '—'}
-                          </Badge>
-                        </td>
                         <td className="py-3 px-4 text-right tabular-nums text-slate-600">
                           {formatCurrency(item.cost_price, currency)}
                         </td>
-                        <td className="py-3 px-4 text-right tabular-nums font-medium text-slate-900">
+                        <td className="py-3 px-4 text-right tabular-nums font-semibold text-slate-900">
                           {formatCurrency(item.selling_price, currency)}
                         </td>
                         <td
@@ -608,7 +548,7 @@ export default function ProductsPage() {
                 <Card key={item.id}>
                   <CardContent className="p-4">
                     <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-start gap-3 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0">
                         <ProductThumb
                           icon={item.icon}
                           imageUrl={item.image_url}
@@ -620,9 +560,8 @@ export default function ProductsPage() {
                             </h3>
                             {item.is_demo && <Badge tone="pending">Demo</Badge>}
                           </div>
-                          <div className="text-xs text-slate-500 mt-0.5 truncate">
-                            {categoryMap.get(item.category_id) || '—'} · ID{' '}
-                            {item.id.slice(0, 8)}
+                          <div className="text-xs font-semibold text-brand-700 tabular-nums mt-0.5">
+                            {formatCurrency(item.selling_price, currency)}
                           </div>
                         </div>
                       </div>
@@ -634,17 +573,11 @@ export default function ProductsPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-4 gap-2 mt-3.5 pt-3 border-t border-slate-100 text-center">
+                    <div className="grid grid-cols-3 gap-2 mt-3.5 pt-3 border-t border-slate-100 text-center">
                       <div>
                         <div className="text-[11px] text-slate-500">Cost</div>
                         <div className="text-xs sm:text-sm font-medium text-slate-700 tabular-nums mt-0.5">
                           {formatCurrency(item.cost_price, currency)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-slate-500">Sell</div>
-                        <div className="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums mt-0.5">
-                          {formatCurrency(item.selling_price, currency)}
                         </div>
                       </div>
                       <div>
@@ -717,7 +650,6 @@ export default function ProductsPage() {
           setEditingProduct(null);
         }}
         onSubmit={handleSaveProduct}
-        categories={categories}
         currency={currency}
         initialProduct={editingProduct}
         saving={saving}
@@ -727,7 +659,7 @@ export default function ProductsPage() {
         open={Boolean(deletingProduct)}
         onClose={() => !deleting && setDeletingProduct(null)}
         title="Delete Product?"
-        description={`Remove "${deletingProduct?.name}" from your active menu and inventory.`}
+        description={`Remove "${deletingProduct?.name}" from your shop?`}
         size="sm"
         footer={
           <>
@@ -745,15 +677,13 @@ export default function ProductsPage() {
               loading={deleting}
               onClick={handleDeleteProduct}
             >
-              Delete Product
+              Delete
             </Button>
           </>
         }
       >
         <p className="text-sm text-slate-600 leading-relaxed">
-          Completed and active orders keep their original product name, unit price,
-          cost price, and profit snapshots. Deleting this product will not affect
-          historical sales reports.
+          Past bills keep their original item name, price, and profit record.
         </p>
       </Modal>
     </div>

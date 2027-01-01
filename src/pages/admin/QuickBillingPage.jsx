@@ -34,7 +34,7 @@ import {
   Modal,
 } from '../../components/ui';
 import { PrintableReceipt } from '../../components/orders/PrintableReceipt';
-import { fetchCategories, fetchItems } from '../../lib/catalog';
+import { fetchItems } from '../../lib/catalog';
 import { placeCounterOrder } from '../../lib/orders';
 import { generateIdempotencyKey } from '../../store/useCartStore';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -448,13 +448,11 @@ export default function QuickBillingPage() {
   const timezone = shopContext?.timezone;
   const paymentQrUrl = shopContext?.payment_qr_url;
 
-  const [categories, setCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('ALL');
 
   const [billItems, setBillItems] = useState([]);
   const [billShopName, setBillShopName] = useState(shopContext?.shop_name || '');
@@ -491,14 +489,10 @@ export default function QuickBillingPage() {
     setLoading(true);
     setError('');
     try {
-      const [cats, prods] = await Promise.all([
-        fetchCategories(shopId),
-        fetchItems(shopId),
-      ]);
-      setCategories(cats);
+      const prods = await fetchItems(shopId);
       setItems(prods);
     } catch (err) {
-      setError(err.message || 'Could not load catalog.');
+      setError(err.message || 'Could not load products.');
     } finally {
       setLoading(false);
     }
@@ -511,13 +505,10 @@ export default function QuickBillingPage() {
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
-      if (categoryFilter !== 'ALL' && item.category_id !== categoryFilter) {
-        return false;
-      }
       if (!q) return true;
       return item.name.toLowerCase().includes(q);
     });
-  }, [items, search, categoryFilter]);
+  }, [items, search]);
 
   const billQtyMap = useMemo(() => {
     const map = new Map();
@@ -746,18 +737,28 @@ export default function QuickBillingPage() {
   return (
     <div className="pb-16 lg:pb-0">
       <PageHeader
-        title="Quick Billing"
-        description="Fast walk-in counter billing sharing the same token queue as QR orders."
+        title="Quick Bill"
+        description="Tap items to make a customer bill and print or save it."
         actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={loadCatalog}
-            disabled={loading}
-          >
-            <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
-            Refresh
-          </Button>
+          <>
+            {isAdmin && (
+              <Link to={ROUTES.ADMIN.PRODUCTS}>
+                <Button variant="outline" size="sm">
+                  <Plus className="h-4 w-4" />
+                  Add Product
+                </Button>
+              </Link>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={loadCatalog}
+              disabled={loading}
+            >
+              <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
+              Refresh
+            </Button>
+          </>
         }
       />
 
@@ -785,38 +786,6 @@ export default function QuickBillingPage() {
                 </button>
               )}
             </div>
-
-            {!loading && categories.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                <button
-                  type="button"
-                  onClick={() => setCategoryFilter('ALL')}
-                  className={cn(
-                    'h-8 px-3 rounded-full text-xs font-medium whitespace-nowrap border transition-colors shrink-0',
-                    categoryFilter === 'ALL'
-                      ? 'bg-brand-700 text-white border-brand-700'
-                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                  )}
-                >
-                  All
-                </button>
-                {categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategoryFilter(cat.id)}
-                    className={cn(
-                      'h-8 px-3 rounded-full text-xs font-medium whitespace-nowrap border transition-colors shrink-0',
-                      categoryFilter === cat.id
-                        ? 'bg-brand-700 text-white border-brand-700'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    )}
-                  >
-                    {cat.name}
-                  </button>
-                ))}
-              </div>
-            )}
           </CardHeader>
 
           <CardContent>
@@ -837,11 +806,32 @@ export default function QuickBillingPage() {
                   </Button>
                 }
               />
-            ) : filteredItems.length === 0 ? (
+            ) : items.length === 0 ? (
               <EmptyState
                 icon={ReceiptText}
+                title="No products yet"
+                description="Add your first product with name and price to start billing."
+                action={
+                  isAdmin ? (
+                    <Link to={ROUTES.ADMIN.PRODUCTS}>
+                      <Button size="sm">
+                        <Plus className="h-4 w-4" />
+                        Add Product
+                      </Button>
+                    </Link>
+                  ) : null
+                }
+              />
+            ) : filteredItems.length === 0 ? (
+              <EmptyState
+                icon={Search}
                 title="No matching products"
-                description="Add products in Inventory or adjust your search."
+                description="Clear your search to see all items."
+                action={
+                  <Button variant="secondary" size="sm" onClick={() => setSearch('')}>
+                    Show All
+                  </Button>
+                }
               />
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">

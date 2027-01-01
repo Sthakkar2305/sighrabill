@@ -51,15 +51,18 @@ export async function fetchItems() {
 }
 
 export async function createItem({
-  categoryId,
+  categoryId = null,
   name,
-  costPrice,
+  costPrice = 0,
   sellingPrice,
   inStock = true,
-  icon = '🍽️',
+  icon = '🛍️',
   imageUrl = null,
 }) {
-  const cost = normalizePrice(costPrice);
+  const cost =
+    costPrice === '' || costPrice === null || costPrice === undefined
+      ? 0
+      : normalizePrice(costPrice);
   const sell = normalizePrice(sellingPrice);
   if (cost === null || sell === null) {
     throw new Error('Prices must be valid non-negative numbers.');
@@ -72,12 +75,12 @@ export async function createItem({
   return apiRequest('/api/admin/items', {
     method: 'POST',
     body: {
-      categoryId,
+      categoryId: categoryId || null,
       name: name.trim(),
       costPrice: cost,
       sellingPrice: sell,
       inStock: Boolean(inStock),
-      icon: (icon || '🍽️').trim().slice(0, 16) || '🍽️',
+      icon: (icon || '🛍️').trim().slice(0, 16) || '🛍️',
       imageUrl: cleanUrl,
     },
   });
@@ -85,15 +88,18 @@ export async function createItem({
 
 export async function updateItem({
   id,
-  categoryId,
+  categoryId = null,
   name,
-  costPrice,
+  costPrice = 0,
   sellingPrice,
   inStock,
-  icon,
-  imageUrl,
+  icon = '🛍️',
+  imageUrl = null,
 }) {
-  const cost = normalizePrice(costPrice);
+  const cost =
+    costPrice === '' || costPrice === null || costPrice === undefined
+      ? 0
+      : normalizePrice(costPrice);
   const sell = normalizePrice(sellingPrice);
   if (cost === null || sell === null) {
     throw new Error('Prices must be valid non-negative numbers.');
@@ -106,12 +112,12 @@ export async function updateItem({
   return apiRequest(`/api/admin/items/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: {
-      categoryId,
+      categoryId: categoryId || null,
       name: name.trim(),
       costPrice: cost,
       sellingPrice: sell,
       inStock: Boolean(inStock),
-      icon: (icon || '🍽️').trim().slice(0, 16) || '🍽️',
+      icon: (icon || '🛍️').trim().slice(0, 16) || '🛍️',
       imageUrl: cleanUrl,
     },
   });

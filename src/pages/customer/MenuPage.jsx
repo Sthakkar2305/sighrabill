@@ -371,13 +371,18 @@ export default function MenuPage() {
       ) : groupedSections ? (
         <div className="space-y-5">
           {groupedSections.map((section) => (
-            <section key={section.id} aria-labelledby={`cat-${section.id}`}>
-              <h2
-                id={`cat-${section.id}`}
-                className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2"
-              >
-                {section.name}
-              </h2>
+            <section
+              key={section.id}
+              aria-labelledby={groupedSections.length > 1 ? `cat-${section.id}` : undefined}
+            >
+              {groupedSections.length > 1 && (
+                <h2
+                  id={`cat-${section.id}`}
+                  className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2"
+                >
+                  {section.name}
+                </h2>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {section.items.map((item) => (
                   <CustomerMenuItemCard

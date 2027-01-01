@@ -13,6 +13,9 @@ import {
   RefreshCw,
   AlertCircle,
   ArrowRight,
+  Plus,
+  QrCode,
+  ClipboardList,
 } from 'lucide-react';
 import {
   PageHeader,
@@ -162,8 +165,8 @@ export default function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title="Dashboard"
-        description="Real-time business overview calculated strictly from database records."
+        title={shopContext?.shop_name || 'Home'}
+        description="Your daily shop summary and quick actions."
         actions={
           <Button
             variant="secondary"
@@ -176,6 +179,58 @@ export default function DashboardPage() {
           </Button>
         }
       />
+
+      {/* Quick Actions — easy 4-step workflow for shop owners */}
+      <section aria-label="Quick actions" className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-5">
+        <Link
+          to={ROUTES.ADMIN.PRODUCTS}
+          className="rounded-xl bg-white border border-slate-200 hover:border-brand-300 hover:bg-brand-50/40 p-3.5 flex items-center gap-3 transition-colors"
+        >
+          <div className="h-9 w-9 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center shrink-0">
+            <Plus className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 truncate">1. Add Products</div>
+            <div className="text-[11px] text-slate-500 truncate">Name &amp; price only</div>
+          </div>
+        </Link>
+        <Link
+          to={ROUTES.ADMIN.QR}
+          className="rounded-xl bg-white border border-slate-200 hover:border-brand-300 hover:bg-brand-50/40 p-3.5 flex items-center gap-3 transition-colors"
+        >
+          <div className="h-9 w-9 rounded-lg bg-brand-50 text-brand-700 flex items-center justify-center shrink-0">
+            <QrCode className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 truncate">2. Menu QR</div>
+            <div className="text-[11px] text-slate-500 truncate">Print for customers</div>
+          </div>
+        </Link>
+        <Link
+          to={ROUTES.ADMIN.BILLING}
+          className="rounded-xl bg-white border border-slate-200 hover:border-brand-300 hover:bg-brand-50/40 p-3.5 flex items-center gap-3 transition-colors"
+        >
+          <div className="h-9 w-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+            <Receipt className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 truncate">3. Quick Bill</div>
+            <div className="text-[11px] text-slate-500 truncate">Make walk-in bill</div>
+          </div>
+        </Link>
+        <Link
+          to={ROUTES.ADMIN.ORDERS}
+          className="rounded-xl bg-white border border-slate-200 hover:border-brand-300 hover:bg-brand-50/40 p-3.5 flex items-center gap-3 transition-colors"
+        >
+          <div className="h-9 w-9 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+            <ClipboardList className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 truncate">4. Bills &amp; Returns</div>
+            <div className="text-[11px] text-slate-500 truncate">Search bill or return</div>
+          </div>
+        </Link>
+      </section>
 
       <div className="space-y-3 mb-5">
         <div
