@@ -170,6 +170,7 @@ CREATE TABLE IF NOT EXISTS public.settings (
   shop_name TEXT NOT NULL CHECK (char_length(btrim(shop_name)) BETWEEN 1 AND 100),
   shop_logo_url TEXT CHECK (shop_logo_url IS NULL OR shop_logo_url ~* '^https?://'),
   payment_qr_url TEXT CHECK (payment_qr_url IS NULL OR payment_qr_url ~* '^https?://'),
+  upi_id TEXT CHECK (upi_id IS NULL OR char_length(btrim(upi_id)) BETWEEN 3 AND 100),
   currency TEXT NOT NULL DEFAULT 'INR' CHECK (currency ~ '^[A-Z]{3}$'),
   timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata' CHECK (char_length(btrim(timezone)) BETWEEN 1 AND 64),
   opening_status BOOLEAN NOT NULL DEFAULT true,

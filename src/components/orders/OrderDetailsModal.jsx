@@ -10,7 +10,6 @@ import {
 import { Modal, Badge, Button, Input, Label } from '../ui';
 import {
   ORDER_STATUS,
-  ORDER_STATUS_META,
   PAYMENT_METHOD,
   PAYMENT_STATUS,
 } from '../../config/constants';
@@ -58,8 +57,6 @@ export function OrderDetailsModal({
 
   if (!order) return null;
 
-  const statusMeta =
-    ORDER_STATUS_META[order.order_status] || ORDER_STATUS_META.PENDING;
   const items = Array.isArray(order.order_items) ? order.order_items : [];
   const returns = Array.isArray(order.order_returns) ? order.order_returns : [];
   const isPaid = order.payment_status === PAYMENT_STATUS.PAID;
@@ -124,14 +121,17 @@ export function OrderDetailsModal({
     >
       <div className="space-y-4">
         <div className="flex items-center gap-2 flex-wrap">
-          <Badge tone={statusMeta.tone} dot>
-            {statusMeta.label}
-          </Badge>
-          <Badge tone={isPaid ? 'paid' : 'unpaid'}>
-            {isPaid
-              ? `Paid${order.payment_method ? ` (${order.payment_method})` : ''}`
-              : 'Unpaid'}
-          </Badge>
+          {isCancelled ? (
+            <Badge tone="cancelled" dot>
+              Cancelled
+            </Badge>
+          ) : (
+            <Badge tone={isPaid ? 'paid' : 'unpaid'} dot>
+              {isPaid
+                ? `Paid${order.payment_method ? ` (${order.payment_method})` : ''}`
+                : 'Unpaid'}
+            </Badge>
+          )}
           {refundedAmount > 0 && (
             <Badge tone="danger">
               Refunded: {formatCurrency(refundedAmount, currency)}

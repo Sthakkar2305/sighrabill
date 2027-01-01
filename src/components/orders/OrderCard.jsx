@@ -1,18 +1,19 @@
+import { useState } from 'react';
 import {
   Phone,
   Printer,
   Eye,
   XCircle,
   CheckCircle2,
-  ChefHat,
-  BellRing,
+  Banknote,
+  Smartphone,
+  Wallet,
   CreditCard,
   Clock,
 } from 'lucide-react';
 import { Card, CardContent, Badge, Button } from '../ui';
 import {
   ORDER_STATUS,
-  ORDER_STATUS_META,
   PAYMENT_METHOD,
   PAYMENT_STATUS,
 } from '../../config/constants';
@@ -24,50 +25,39 @@ const PAYMENT_LABEL = {
   [PAYMENT_METHOD.OTHER]: 'Other',
 };
 
-const NEXT_ACTION = {
-  [ORDER_STATUS.PENDING]: {
-    status: ORDER_STATUS.PREPARING,
-    label: 'Accept & Prepare',
-    icon: ChefHat,
-  },
-  [ORDER_STATUS.PREPARING]: {
-    status: ORDER_STATUS.READY,
-    label: 'Mark Ready',
-    icon: BellRing,
-  },
-  [ORDER_STATUS.READY]: {
-    status: ORDER_STATUS.COMPLETED,
-    label: 'Mark Completed',
-    icon: CheckCircle2,
-  },
-};
+const QUICK_PAY_OPTIONS = [
+  { id: PAYMENT_METHOD.CASH, label: 'Cash', icon: Banknote },
+  { id: PAYMENT_METHOD.UPI, label: 'UPI / QR', icon: Smartphone },
+  { id: PAYMENT_METHOD.OTHER, label: 'Other', icon: Wallet },
+];
 
 export function OrderCard({
   order,
   currency = 'INR',
   timezone,
   busy = false,
-  onAdvance,
+  onMarkPaid,
   onCancel,
   onViewDetails,
   onOpenPayment,
   onPrint,
 }) {
-  const statusMeta =
-    ORDER_STATUS_META[order.order_status] || ORDER_STATUS_META.PENDING;
-  const nextAction = NEXT_ACTION[order.order_status];
-  const NextIcon = nextAction?.icon;
+  const [pickingMethod, setPickingMethod] = useState(false);
+
   const items = Array.isArray(order.order_items) ? order.order_items : [];
-  const canCancel =
-    order.order_status === ORDER_STATUS.PENDING ||
-    order.order_status === ORDER_STATUS.PREPARING ||
-    order.order_status === ORDER_STATUS.READY;
+  const isCancelled = order.order_status === ORDER_STATUS.CANCELLED;
   const isPaid = order.payment_status === PAYMENT_STATUS.PAID;
+  const canCancel = !isCancelled && !isPaid;
+
+  const handleQuickPay = async (method) => {
+    setPickingMethod(false);
+    await onMarkPaid?.(order, method);
+  };
 
   return (
     <Card className="flex flex-col h-full">
       <CardContent className="p-4 flex flex-col flex-1">
-        {/* Top Row: Token, Bill No, Source, Status */}
+        {/* Top Row: Token, Bill No, Source, Payment Status */}
         <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -109,14 +99,17 @@ export function OrderCard({
           </div>
 
           <div className="flex flex-col items-end gap-1.5 shrink-0">
-            <Badge tone={statusMeta.tone} dot>
-              {statusMeta.label}
-            </Badge>
-            <Badge tone={isPaid ? 'paid' : 'unpaid'}>
-              {isPaid
-                ? `Paid${order.payment_method ? ` · ${PAYMENT_LABEL[order.payment_method] || order.payment_method}` : ''}`
-                : 'Unpaid'}
-            </Badge>
+            {isCancelled ? (
+              <Badge tone="cancelled" dot>
+                Cancelled
+              </Badge>
+            ) : (
+              <Badge tone={isPaid ? 'paid' : 'unpaid'} dot>
+                {isPaid
+                  ? `Paid${order.payment_method ? ` · ${PAYMENT_LABEL[order.payment_method] || order.payment_method}` : ''}`
+                  : 'Unpaid'}
+              </Badge>
+            )}
           </div>
         </div>
 
@@ -159,38 +152,71 @@ export function OrderCard({
           </div>
           <span className="text-base font-bold text-slate-900 tabular-nums">
             {formatCurrency(
-              Math.max(0, Number(order.total_amount) - (Number(order.refunded_amount) || 0)),
+              Math.max(
+                0,
+                Number(order.total_amount) - (Number(order.refunded_amount) || 0)
+              ),
               currency
             )}
           </span>
         </div>
 
-        {/* Actions */}
+        {/* Actions — Direct Mark Paid (no Ready / Complete steps) */}
         <div className="mt-3 pt-3 border-t border-slate-100 space-y-2">
-          {nextAction && (
-            <Button
-              variant="primary"
-              size="md"
-              fullWidth
-              loading={busy}
-              onClick={() => onAdvance(order, nextAction.status)}
-            >
-              {NextIcon && <NextIcon className="h-4 w-4" />}
-              {nextAction.label}
-            </Button>
+          {!isCancelled && !isPaid && (
+            pickingMethod ? (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-medium text-slate-500 flex items-center justify-between">
+                  <span>Payment received by:</span>
+                  <button
+                    type="button"
+                    onClick={() => setPickingMethod(false)}
+                    className="text-slate-400 hover:text-slate-700"
+                  >
+                    Cancel
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {QUICK_PAY_OPTIONS.map(({ id, label, icon: Icon }) => (
+                    <Button
+                      key={id}
+                      variant="outline"
+                      size="sm"
+                      loading={busy}
+                      onClick={() => handleQuickPay(id)}
+                      className="h-10 text-xs font-semibold border-brand-200 bg-brand-50/60 hover:bg-brand-100 text-brand-800"
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <Button
+                variant="primary"
+                size="md"
+                fullWidth
+                loading={busy}
+                onClick={() => setPickingMethod(true)}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Mark Paid
+              </Button>
+            )
           )}
 
           <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5">
-            {order.order_status !== ORDER_STATUS.CANCELLED && (
+            {!isCancelled && isPaid && (
               <Button
-                variant={isPaid ? 'secondary' : 'outline'}
+                variant="secondary"
                 size="sm"
                 disabled={busy}
                 onClick={() => onOpenPayment(order)}
                 className="sm:flex-1"
               >
                 <CreditCard className="h-3.5 w-3.5" />
-                {isPaid ? 'Payment' : 'Mark Paid'}
+                Payment
               </Button>
             )}
             <Button
@@ -198,10 +224,11 @@ export function OrderCard({
               size="sm"
               disabled={busy}
               onClick={() => onViewDetails(order)}
+              className={!isPaid ? 'flex-1' : ''}
               aria-label={`View details for token ${order.token_number}`}
             >
               <Eye className="h-3.5 w-3.5" />
-              <span className="sm:hidden">Details</span>
+              <span>Details / Return</span>
             </Button>
             <Button
               variant="secondary"

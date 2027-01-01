@@ -2,15 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom';
 import {
   CheckCircle2,
-  ChefHat,
-  BellRing,
-  Clock,
   XCircle,
   RefreshCw,
   AlertCircle,
   Info,
   Wifi,
   Smartphone,
+  ExternalLink,
+  Download,
+  ZoomIn,
 } from 'lucide-react';
 import {
   Card,
@@ -19,6 +19,7 @@ import {
   Button,
   EmptyState,
   Skeleton,
+  Modal,
 } from '../../components/ui';
 import { fetchPublicOrderTracking } from '../../lib/tracking';
 import { readOrderReceipt } from '../../lib/orders';
@@ -31,45 +32,17 @@ import {
 import { formatCurrency, formatDateTime, formatToken } from '../../utils/format';
 import { cn } from '../../utils/cn';
 
-const PROGRESS_STEPS = [
-  { id: ORDER_STATUS.PENDING, label: 'Received', icon: Clock },
-  { id: ORDER_STATUS.PREPARING, label: 'Preparing', icon: ChefHat },
-  { id: ORDER_STATUS.READY, label: 'Ready', icon: BellRing },
-  { id: ORDER_STATUS.COMPLETED, label: 'Completed', icon: CheckCircle2 },
-];
-
-const STATUS_DISPLAY = {
-  [ORDER_STATUS.PENDING]: {
-    label: 'Pending',
-    message: 'Order received.',
-    tone: 'pending',
-    stepIndex: 0,
-  },
-  [ORDER_STATUS.PREPARING]: {
-    label: 'Preparing',
-    message: 'Preparing your order.',
-    tone: 'preparing',
-    stepIndex: 1,
-  },
-  [ORDER_STATUS.READY]: {
-    label: 'Ready',
-    message: 'Ready for pickup.',
-    tone: 'ready',
-    stepIndex: 2,
-  },
-  [ORDER_STATUS.COMPLETED]: {
-    label: 'Completed',
-    message: 'Order completed.',
-    tone: 'completed',
-    stepIndex: 3,
-  },
-  [ORDER_STATUS.CANCELLED]: {
-    label: 'Cancelled',
-    message: 'This order was cancelled. Please contact the counter.',
-    tone: 'cancelled',
-    stepIndex: -1,
-  },
-};
+function buildUpiPayUrl({ upiId, shopName, amount, note }) {
+  if (!upiId) return '';
+  const params = new URLSearchParams({
+    pa: upiId,
+    pn: (shopName || 'Shop').slice(0, 60),
+    am: Number(amount || 0).toFixed(2),
+    cu: 'INR',
+    tn: (note || 'Bill payment').slice(0, 60),
+  });
+  return `upi://pay?${params.toString()}`;
+}
 
 export default function TrackOrderPage() {
   const { orderId } = useParams();
@@ -89,6 +62,7 @@ export default function TrackOrderPage() {
   const [notFound, setNotFound] = useState(false);
   const [liveState, setLiveState] = useState('LIVE');
   const [qrBroken, setQrBroken] = useState(false);
+  const [zoomOpen, setZoomOpen] = useState(false);
 
   const menuBackPath = order?.shop_slug
     ? ROUTES.shopMenu(order.shop_slug)
@@ -121,7 +95,7 @@ export default function TrackOrderPage() {
         if (silent) {
           setLiveState('POLLING');
         } else {
-          setError(err.message || 'Could not load order status.');
+          setError(err.message || 'Could not load order.');
         }
       } finally {
         setLoading(false);
@@ -136,11 +110,11 @@ export default function TrackOrderPage() {
     loadOrder();
   }, [loadOrder]);
 
-  const isTerminal =
-    order?.order_status === ORDER_STATUS.COMPLETED ||
-    order?.order_status === ORDER_STATUS.CANCELLED;
+  const isPaid = order?.payment_status === PAYMENT_STATUS.PAID;
+  const isCancelled = order?.order_status === ORDER_STATUS.CANCELLED;
+  const isTerminal = isPaid || isCancelled;
 
-  // Visibility-aware 5s live tracking (pauses when hidden, stops on Completed/Cancelled)
+  // Visibility-aware 5s sync (stops once Paid or Cancelled)
   useEffect(() => {
     if (!orderId || notFound || isTerminal) {
       if (isTerminal) setLiveState('DONE');
@@ -161,7 +135,7 @@ export default function TrackOrderPage() {
   if (loading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-56 w-full rounded-xl" />
+        <Skeleton className="h-48 w-full rounded-xl" />
         <Skeleton className="h-32 w-full rounded-xl" />
       </div>
     );
@@ -174,7 +148,7 @@ export default function TrackOrderPage() {
           <EmptyState
             icon={AlertCircle}
             title="Order not found"
-            description="Check your tracking link or show your order confirmation at the counter."
+            description="Check your link or show your token at the counter."
             action={
               <Link to={menuBackPath}>
                 <Button size="sm">{order?.shop_slug ? 'Back to Menu' : 'Home'}</Button>
@@ -211,7 +185,7 @@ export default function TrackOrderPage() {
       <Card>
         <CardContent>
           <EmptyState
-            icon={Clock}
+            icon={AlertCircle}
             title="Order unavailable"
             description="Please check your link or ask at the counter."
             action={
@@ -225,20 +199,30 @@ export default function TrackOrderPage() {
     );
   }
 
-  const display =
-    STATUS_DISPLAY[order.order_status] || STATUS_DISPLAY[ORDER_STATUS.PENDING];
-  const isCancelled = order.order_status === ORDER_STATUS.CANCELLED;
-  const isPaid = order.payment_status === PAYMENT_STATUS.PAID;
   const items = Array.isArray(order.items) ? order.items : [];
   const totalQty = items.reduce((sum, line) => sum + (line.quantity || 0), 0);
   const currency = order.currency || env.defaultCurrency;
   const timezone = order.timezone || env.defaultTimezone;
-  const showPaymentQr =
-    !isPaid && !isCancelled && order.payment_qr_url && !qrBroken;
+  const refundedAmount = Number(order.refunded_amount) || 0;
+  const payableAmount = Math.max(
+    0,
+    Number((Number(order.total_amount) - refundedAmount).toFixed(2))
+  );
+  const hasQrImage = Boolean(order.payment_qr_url) && !qrBroken;
+  const upiId = (order.upi_id || '').trim();
+  const upiPayUrl =
+    !isPaid && !isCancelled && upiId && payableAmount > 0
+      ? buildUpiPayUrl({
+          upiId,
+          shopName: order.shop_name,
+          amount: payableAmount,
+          note: order.bill_number || `Token ${order.token_number}`,
+        })
+      : '';
 
   return (
     <div className="space-y-4">
-      {/* Main Token Card */}
+      {/* Main Token Card — clean payment-only status (no Ready / Complete steps) */}
       <Card>
         <CardContent className="p-6 text-center">
           <div className="flex items-center justify-between gap-2 mb-3">
@@ -249,14 +233,14 @@ export default function TrackOrderPage() {
               {!isTerminal && (
                 <Badge tone={liveState === 'LIVE' ? 'ready' : 'neutral'} dot>
                   <Wifi className="h-3 w-3" />
-                  {liveState === 'LIVE' ? 'Live' : 'Auto-sync'}
+                  {liveState === 'LIVE' ? 'Live' : 'Sync'}
                 </Badge>
               )}
               <button
                 type="button"
                 onClick={() => loadOrder()}
                 disabled={refreshing}
-                aria-label="Refresh status"
+                aria-label="Refresh bill"
                 className="h-8 w-8 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-slate-100"
               >
                 <RefreshCw
@@ -274,7 +258,7 @@ export default function TrackOrderPage() {
               'text-6xl font-bold tracking-tight tabular-nums mt-1',
               isCancelled
                 ? 'text-slate-400 line-through'
-                : order.order_status === ORDER_STATUS.READY
+                : isPaid
                   ? 'text-emerald-700'
                   : 'text-brand-700'
             )}
@@ -283,68 +267,38 @@ export default function TrackOrderPage() {
           </div>
 
           <div className="mt-3.5 flex items-center justify-center gap-2 flex-wrap">
-            <Badge tone={display.tone} dot>
-              {display.label}
-            </Badge>
-            <Badge tone={isPaid ? 'paid' : 'unpaid'}>
-              {isPaid ? 'Paid' : 'Unpaid'}
-            </Badge>
+            {isCancelled ? (
+              <Badge tone="cancelled" dot>
+                Cancelled
+              </Badge>
+            ) : isPaid ? (
+              <Badge tone="paid" dot>
+                <CheckCircle2 className="h-3 w-3" />
+                Paid
+              </Badge>
+            ) : (
+              <Badge tone="unpaid" dot>
+                Unpaid
+              </Badge>
+            )}
           </div>
 
-          <p className="text-base font-medium text-slate-900 mt-3">
-            {display.message}
-          </p>
           {order.bill_number && (
-            <div className="mt-2">
+            <div className="mt-2.5">
               <code className="text-[11px] font-semibold bg-slate-100 border border-slate-200 text-slate-700 px-2 py-0.5 rounded tabular-nums">
                 Bill No: {order.bill_number}
               </code>
             </div>
           )}
-          <p className="text-xs text-slate-500 mt-1">
-            Placed {formatDateTime(order.created_at, timezone)}
+
+          <p className="text-xs text-slate-500 mt-1.5">
+            {formatDateTime(order.created_at, timezone)}
           </p>
 
-          {/* Status Step Progress */}
-          {!isCancelled ? (
-            <div
-              className="mt-6 grid grid-cols-4 gap-1.5"
-              aria-label="Order progress"
-            >
-              {PROGRESS_STEPS.map((step, idx) => {
-                const Icon = step.icon;
-                const reached = idx <= display.stepIndex;
-                const active = idx === display.stepIndex;
-                return (
-                  <div key={step.id} className="flex flex-col items-center gap-1.5">
-                    <div
-                      className={cn(
-                        'h-9 w-9 rounded-full flex items-center justify-center border transition-colors',
-                        active
-                          ? 'bg-brand-700 border-brand-700 text-white'
-                          : reached
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                            : 'bg-slate-50 border-slate-200 text-slate-400'
-                      )}
-                    >
-                      <Icon className="h-4 w-4" />
-                    </div>
-                    <span
-                      className={cn(
-                        'text-[11px] font-medium',
-                        reached ? 'text-slate-900' : 'text-slate-400'
-                      )}
-                    >
-                      {step.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="mt-5 rounded-lg bg-rose-50 border border-rose-200 p-3 flex items-center justify-center gap-2 text-xs text-rose-800">
+          {isCancelled && (
+            <div className="mt-4 rounded-lg bg-rose-50 border border-rose-200 p-3 flex items-center justify-center gap-2 text-xs text-rose-800">
               <XCircle className="h-4 w-4 shrink-0" />
-              Please speak with the shop counter if you have questions.
+              This order was cancelled. Please contact the shop.
             </div>
           )}
         </CardContent>
@@ -394,49 +348,142 @@ export default function TrackOrderPage() {
                 </span>
               </div>
             )}
+            {refundedAmount > 0 && (
+              <div className="flex justify-between text-rose-700">
+                <span>Refunded</span>
+                <span className="tabular-nums">
+                  -{formatCurrency(refundedAmount, currency)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between font-bold text-slate-900 text-base">
-              <span>Total Amount</span>
+              <span>{refundedAmount > 0 ? 'Net Total' : 'Total Amount'}</span>
               <span className="tabular-nums">
-                {formatCurrency(order.total_amount, currency)}
+                {formatCurrency(payableAmount, currency)}
               </span>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Shop Payment QR Card (only when Unpaid & not Cancelled) */}
+      {/* Shop Payment QR — Click QR or button to pay directly on phone */}
       {!isPaid && !isCancelled && (
         <Card>
           <CardContent className="p-4 sm:p-5 text-center space-y-3">
             <div className="flex items-center justify-center gap-2 text-sm font-semibold text-slate-900">
               <Smartphone className="h-4 w-4 text-brand-700" />
-              Payment Options
+              Pay via UPI QR or Cash
             </div>
 
-            {showPaymentQr && (
-              <div className="inline-block bg-white p-3 rounded-xl border border-slate-200 shadow-card">
-                <img
-                  src={order.payment_qr_url}
-                  alt="Shop UPI payment QR code"
-                  onError={() => setQrBroken(true)}
-                  className="w-48 h-48 object-contain"
-                />
+            {hasQrImage && (
+              upiPayUrl ? (
+                <a
+                  href={upiPayUrl}
+                  aria-label={`Tap QR code to pay ${formatCurrency(payableAmount, currency)} via UPI app`}
+                  className="inline-block bg-white p-3 rounded-xl border-2 border-brand-200 hover:border-brand-400 shadow-card transition-colors"
+                >
+                  <img
+                    src={order.payment_qr_url}
+                    alt="Tap to pay via UPI"
+                    onError={() => setQrBroken(true)}
+                    className="w-52 h-52 object-contain"
+                  />
+                  <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand-700">
+                    Tap QR to pay in UPI app
+                    <ExternalLink className="h-3 w-3" />
+                  </span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setZoomOpen(true)}
+                  className="inline-block bg-white p-3 rounded-xl border border-slate-200 hover:border-brand-300 shadow-card transition-colors"
+                >
+                  <img
+                    src={order.payment_qr_url}
+                    alt="Shop UPI payment QR code"
+                    onError={() => setQrBroken(true)}
+                    className="w-52 h-52 object-contain"
+                  />
+                  <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-slate-600">
+                    <ZoomIn className="h-3.5 w-3.5" />
+                    Tap QR to zoom / save
+                  </span>
+                </button>
+              )
+            )}
+
+            {upiPayUrl && (
+              <div>
+                <a href={upiPayUrl} className="block">
+                  <Button fullWidth size="lg">
+                    <Smartphone className="h-4 w-4" />
+                    Pay {formatCurrency(payableAmount, currency)} via UPI App
+                  </Button>
+                </a>
+                <p className="text-[11px] text-slate-500 mt-1.5 break-all">
+                  UPI ID: <code className="font-mono text-slate-700">{upiId}</code>
+                </p>
               </div>
             )}
 
-            <p className="text-sm font-medium text-slate-800">
-              Pay via UPI QR or Cash at the counter when collecting your order.
-            </p>
+            {!hasQrImage && !upiPayUrl && (
+              <p className="text-sm font-medium text-slate-800">
+                Pay by Cash or UPI at the shop counter.
+              </p>
+            )}
 
             <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 flex items-start gap-2 text-left text-xs text-amber-900 leading-relaxed">
               <Info className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
               <span>
-                Payment is confirmed at the counter after you pay via UPI QR or Cash.
+                The shop will mark your bill Paid after confirming your payment.
               </span>
             </div>
           </CardContent>
         </Card>
       )}
+
+      {/* Fullscreen QR zoom modal for saving/scanning from gallery */}
+      <Modal
+        open={zoomOpen}
+        onClose={() => setZoomOpen(false)}
+        title="Payment QR Code"
+        description={`Amount: ${formatCurrency(payableAmount, currency)}`}
+        size="sm"
+        footer={
+          <div className="w-full flex items-center justify-between gap-2">
+            {order.payment_qr_url && (
+              <a
+                href={order.payment_qr_url}
+                download="payment-qr.png"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Button variant="outline" size="sm">
+                  <Download className="h-4 w-4" />
+                  Open / Save QR
+                </Button>
+              </a>
+            )}
+            <Button variant="secondary" size="sm" onClick={() => setZoomOpen(false)}>
+              Close
+            </Button>
+          </div>
+        }
+      >
+        {order.payment_qr_url && (
+          <div className="flex flex-col items-center gap-3">
+            <img
+              src={order.payment_qr_url}
+              alt="Payment QR code full size"
+              className="w-64 h-64 object-contain rounded-xl border border-slate-200 bg-white p-2"
+            />
+            <p className="text-xs text-slate-500 text-center">
+              Save or screenshot this QR code, then open GPay / PhonePe / Paytm and choose &ldquo;Upload from gallery&rdquo;.
+            </p>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Clock,
   QrCode,
+  Camera,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -19,6 +20,7 @@ import {
 } from '../../components/ui';
 import { CustomerMenuItemCard } from '../../components/customer/CustomerMenuItemCard';
 import { CartDrawer } from '../../components/customer/CartDrawer';
+import { QrScannerModal } from '../../components/customer/QrScannerModal';
 import { fetchPublicMenu } from '../../lib/publicMenu';
 import { placePublicOrder, saveOrderReceipt } from '../../lib/orders';
 import {
@@ -56,6 +58,7 @@ export default function MenuPage() {
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState('ALL');
   const [cartOpen, setCartOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submitGuardRef = useRef(false);
 
@@ -235,6 +238,20 @@ export default function MenuPage() {
           icon={QrCode}
           title="Scan store QR code"
           description="Open a store's QR link to view its items and place an order."
+          action={
+            <Button size="lg" onClick={() => setScannerOpen(true)}>
+              <Camera className="h-5 w-5" />
+              Scan QR Code
+            </Button>
+          }
+        />
+        <QrScannerModal
+          open={scannerOpen}
+          onClose={() => setScannerOpen(false)}
+          onScanSlug={(scannedSlug) => {
+            setScannerOpen(false);
+            navigate(ROUTES.shopMenu(scannedSlug));
+          }}
         />
       </div>
     );

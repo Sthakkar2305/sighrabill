@@ -30,7 +30,7 @@ import {
   downloadMenuQrPng,
   downloadMenuQrPdf,
 } from '../../utils/qrPosterPdf';
-import { savePaymentQrUrl } from '../../lib/qrAssets';
+import { savePaymentQrConfig } from '../../lib/qrAssets';
 import { useAuthStore } from '../../store/useAuthStore';
 import { env } from '../../config/env';
 import { ROUTES } from '../../config/constants';
@@ -43,6 +43,7 @@ export default function QrManagementPage() {
   const shopName = shopContext?.shop_name || env.appName;
   const shopSlug = shopContext?.shop_slug || env.shopSlug;
   const paymentQrUrl = shopContext?.payment_qr_url || '';
+  const savedUpiId = shopContext?.upi_id || '';
 
   // Every shop — including default — gets its own isolated QR URL (/s/<slug>)
   const shopPath = shopSlug ? ROUTES.shopMenu(shopSlug) : ROUTES.HOME;
@@ -55,6 +56,7 @@ export default function QrManagementPage() {
   const [exportingPdf, setExportingPdf] = useState(false);
 
   const [urlInput, setUrlInput] = useState(paymentQrUrl);
+  const [upiInput, setUpiInput] = useState(savedUpiId);
   const [savingUrl, setSavingUrl] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeModalOpen, setRemoveModalOpen] = useState(false);
@@ -62,8 +64,9 @@ export default function QrManagementPage() {
 
   useEffect(() => {
     setUrlInput(paymentQrUrl);
+    setUpiInput(savedUpiId);
     setPreviewBroken(false);
-  }, [paymentQrUrl]);
+  }, [paymentQrUrl, savedUpiId]);
 
   useEffect(() => {
     const canvas = previewCanvasRef.current;
@@ -119,19 +122,20 @@ export default function QrManagementPage() {
   const handleSaveUrl = async (event) => {
     event.preventDefault();
     if (!shopId || !isAdmin) return;
-    const trimmed = urlInput.trim();
-    if (!trimmed) {
-      toast.error('Enter an HTTPS image URL or click Remove.');
+    const trimmedUrl = urlInput.trim();
+    const trimmedUpi = upiInput.trim();
+    if (!trimmedUrl && !trimmedUpi) {
+      toast.error('Enter a UPI ID, a Payment QR URL, or click Remove.');
       return;
     }
 
     setSavingUrl(true);
     try {
-      await savePaymentQrUrl({ url: trimmed });
+      await savePaymentQrConfig({ url: trimmedUrl, upiId: trimmedUpi });
       await fetchShopContext();
-      toast.success('Payment QR URL saved');
+      toast.success('Payment details saved');
     } catch (err) {
-      toast.error(err.message || 'Failed to save Payment QR URL.');
+      toast.error(err.message || 'Failed to save payment details.');
     } finally {
       setSavingUrl(false);
     }
@@ -141,12 +145,12 @@ export default function QrManagementPage() {
     if (!shopId || !isAdmin) return;
     setRemoving(true);
     try {
-      await savePaymentQrUrl({ url: null });
+      await savePaymentQrConfig({ url: null, upiId: null });
       await fetchShopContext();
       setRemoveModalOpen(false);
-      toast.success('Payment QR removed');
+      toast.success('Payment QR & UPI ID removed');
     } catch (err) {
-      toast.error(err.message || 'Failed to remove Payment QR.');
+      toast.error(err.message || 'Failed to remove payment details.');
     } finally {
       setRemoving(false);
     }
@@ -284,10 +288,23 @@ export default function QrManagementPage() {
 
             {isAdmin && (
               <form onSubmit={handleSaveUrl} className="space-y-3">
-                <Label htmlFor="payment-qr-url" className="text-xs mb-0">
-                  Hosted HTTPS Payment QR URL
-                </Label>
-                <div className="flex gap-2">
+                <div>
+                  <Label htmlFor="payment-upi-id" className="text-xs mb-1">
+                    UPI ID (Lets customers tap QR on phone to open GPay / PhonePe)
+                  </Label>
+                  <Input
+                    id="payment-upi-id"
+                    type="text"
+                    placeholder="shopname@okicici"
+                    value={upiInput}
+                    onChange={(e) => setUpiInput(e.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="payment-qr-url" className="text-xs mb-1">
+                    Payment QR Image URL (HTTPS)
+                  </Label>
                   <Input
                     id="payment-qr-url"
                     type="url"
@@ -296,24 +313,26 @@ export default function QrManagementPage() {
                     onChange={(e) => setUrlInput(e.target.value)}
                     disabled={busy}
                   />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <Button type="submit" variant="primary" size="md" loading={savingUrl} disabled={busy}>
                     <Link2 className="h-4 w-4" />
-                    Save
+                    Save Payment Info
                   </Button>
+                  {(paymentQrUrl || savedUpiId) && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setRemoveModalOpen(true)}
+                      className="text-rose-600 border-rose-200 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Remove
+                    </Button>
+                  )}
                 </div>
-                {paymentQrUrl && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setRemoveModalOpen(true)}
-                    className="text-rose-600 border-rose-200 hover:bg-rose-50"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    Remove Payment QR
-                  </Button>
-                )}
               </form>
             )}
           </CardContent>

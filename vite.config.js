@@ -81,6 +81,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
         globIgnores: [
           '**/AnalyticsPage-*.js',
+          '**/jsQR-*.js',
         ],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/offline\.html$/],
@@ -91,7 +92,7 @@ export default defineConfig({
             handler: 'NetworkOnly',
           },
           {
-            urlPattern: /\/assets\/AnalyticsPage-.*\.js$/i,
+            urlPattern: /\/assets\/(?:AnalyticsPage|jsQR)-.*\.js$/i,
             handler: 'NetworkFirst',
             options: {
               cacheName: 'admin-lazy-chunks-v2',

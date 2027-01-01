@@ -43,24 +43,20 @@ import { formatCurrency, formatToken } from '../../utils/format';
 import { cn } from '../../utils/cn';
 
 const STATUS_TABS = [
-  { id: 'ACTIVE', label: 'Active Queue' },
-  { id: ORDER_STATUS.PENDING, label: 'Pending' },
-  { id: ORDER_STATUS.PREPARING, label: 'Preparing' },
-  { id: ORDER_STATUS.READY, label: 'Ready' },
-  { id: ORDER_STATUS.COMPLETED, label: 'Completed' },
+  { id: 'UNPAID', label: 'Unpaid' },
+  { id: 'PAID', label: 'Paid' },
   { id: ORDER_STATUS.CANCELLED, label: 'Cancelled' },
-  { id: 'ALL', label: 'All History' },
+  { id: 'ALL', label: 'All Bills' },
 ];
-
-const ACTIVE_STATUSES = new Set([
-  ORDER_STATUS.PENDING,
-  ORDER_STATUS.PREPARING,
-  ORDER_STATUS.READY,
-]);
 
 function matchesTab(order, tab) {
   if (tab === 'ALL') return true;
-  if (tab === 'ACTIVE') return ACTIVE_STATUSES.has(order.order_status);
+  if (tab === 'UNPAID') {
+    return order.order_status !== ORDER_STATUS.CANCELLED && order.payment_status !== 'PAID';
+  }
+  if (tab === 'PAID') {
+    return order.order_status !== ORDER_STATUS.CANCELLED && order.payment_status === 'PAID';
+  }
   return order.order_status === tab;
 }
 
@@ -72,7 +68,7 @@ export default function OrdersPage() {
   const currency = shopContext?.currency || 'INR';
   const timezone = shopContext?.timezone;
 
-  const [statusTab, setStatusTab] = useState('ACTIVE');
+  const [statusTab, setStatusTab] = useState('UNPAID');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [orders, setOrders] = useState([]);
@@ -263,15 +259,20 @@ export default function OrdersPage() {
       });
 
       setOrders((prev) =>
-        prev.map((o) => (o.id === order.id ? { ...o, ...updated } : o))
+        prev
+          .map((o) => (o.id === order.id ? { ...o, ...updated } : o))
+          .filter((o) => matchesTab(o, statusTab))
       );
+      if (!matchesTab({ ...order, ...updated }, statusTab)) {
+        setTotalCount((c) => Math.max(0, c - 1));
+      }
       setSelectedOrder((prev) =>
         prev && prev.id === order.id ? { ...prev, ...updated } : prev
       );
       toast.success(
         paymentStatus === 'PAID'
-          ? `Token ${formatToken(order.token_number)} marked Paid (${paymentMethod})`
-          : `Token ${formatToken(order.token_number)} reverted to Unpaid`
+          ? `Bill ${order.bill_number || formatToken(order.token_number)} marked Paid (${paymentMethod})`
+          : `Bill ${order.bill_number || formatToken(order.token_number)} marked Unpaid`
       );
     } catch (err) {
       toast.error(err.message || 'Could not record payment.');
@@ -331,7 +332,7 @@ export default function OrdersPage() {
     <div>
       <PageHeader
         title="Bills & Orders"
-        description="Search by Bill No, item, or phone to update status, print bills, or return items."
+        description="Tap Mark Paid after collecting money. Search by Bill No, item, or phone for returns."
         actions={
           <>
             <Badge
@@ -458,14 +459,14 @@ export default function OrdersPage() {
             <EmptyState
               icon={ClipboardList}
               title={
-                statusTab === 'ACTIVE'
-                  ? 'No active orders right now'
-                  : 'No orders in this filter'
+                statusTab === 'UNPAID'
+                  ? 'All caught up — no unpaid bills'
+                  : 'No bills here'
               }
               description={
-                statusTab === 'ACTIVE'
-                  ? 'New QR orders and counter bills will appear here automatically in real time.'
-                  : 'Orders matching this status will appear here.'
+                statusTab === 'UNPAID'
+                  ? 'New customer QR orders and unpaid counter bills appear here automatically.'
+                  : 'Bills matching this filter will appear here.'
               }
             />
           </CardContent>
@@ -480,7 +481,9 @@ export default function OrdersPage() {
                 currency={currency}
                 timezone={timezone}
                 busy={busyIds.has(order.id)}
-                onAdvance={handleAdvanceStatus}
+                onMarkPaid={(target, method) =>
+                  handleRecordPayment(target, 'PAID', method)
+                }
                 onCancel={(target) => setCancelTarget(target)}
                 onViewDetails={(target) => {
                   setFocusPayment(false);

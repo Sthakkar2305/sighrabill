@@ -130,7 +130,7 @@ export default function DashboardPage() {
           tone: 'text-slate-900',
         },
         {
-          label: 'Pending Orders',
+          label: 'Unpaid Bills',
           value: String(summary.pending_orders ?? 0),
           icon: Clock,
           tone:
@@ -139,11 +139,11 @@ export default function DashboardPage() {
               : 'text-slate-900',
         },
         {
-          label: 'Ready Orders',
-          value: String(summary.ready_orders ?? 0),
+          label: 'Paid Bills',
+          value: String(summary.completed_orders ?? 0),
           icon: CheckCircle2,
           tone:
-            Number(summary.ready_orders) > 0
+            Number(summary.completed_orders) > 0
               ? 'text-emerald-700'
               : 'text-slate-900',
         },

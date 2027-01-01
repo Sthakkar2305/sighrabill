@@ -412,16 +412,6 @@ function BillFormBody({
           </div>
         )}
 
-        <label className="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer pt-1">
-          <input
-            type="checkbox"
-            checked={markCompleted}
-            onChange={(e) => onMarkCompletedChange(e.target.checked)}
-            disabled={submitting}
-            className="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-600"
-          />
-          <span>Mark order completed immediately (handed over at counter)</span>
-        </label>
       </div>
 
       <Button

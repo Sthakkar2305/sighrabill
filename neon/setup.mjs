@@ -150,6 +150,7 @@ async function main() {
   await runSqlFile('neon/schema.sql');
   await runSqlFile('neon/migrations/002_super_admin_licensing.sql');
   await runSqlFile('neon/migrations/003_professional_bills_and_returns.sql');
+  await runSqlFile('neon/migrations/004_upi_id.sql');
   await runSqlFile('neon/seed.sql');
 
   const shopSlug = (process.env.VITE_SHOP_SLUG || 'default').trim();

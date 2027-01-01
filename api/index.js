@@ -167,6 +167,7 @@ async function getActiveShop(sql, slug) {
       st.bill_footer,
       st.shop_logo_url,
       st.payment_qr_url,
+      (to_jsonb(st)->>'upi_id') AS upi_id,
       COALESCE(st.currency, 'INR') AS currency,
       COALESCE(st.timezone, 'Asia/Kolkata') AS timezone,
       COALESCE(st.opening_status, true) AS opening_status,
@@ -208,6 +209,7 @@ async function getAuthenticatedSession(sql, req, slug) {
       st.bill_footer,
       st.shop_logo_url,
       st.payment_qr_url,
+      (to_jsonb(st)->>'upi_id') AS upi_id,
       COALESCE(st.currency, 'INR') AS currency,
       COALESCE(st.timezone, 'Asia/Kolkata') AS timezone,
       COALESCE(st.opening_status, true) AS opening_status,
@@ -240,6 +242,7 @@ async function getAuthenticatedSession(sql, req, slug) {
       bill_footer: r.bill_footer || 'Thank you for shopping with us!',
       shop_logo_url: r.shop_logo_url,
       payment_qr_url: r.payment_qr_url,
+      upi_id: r.upi_id || '',
       currency: r.currency,
       timezone: r.timezone,
       opening_status: r.opening_status,
@@ -406,6 +409,7 @@ export default async function handler(req, res) {
             COALESCE(o.bill_shop_name, st.shop_name, s.name) AS shop_name,
             st.shop_logo_url,
             st.payment_qr_url,
+            (to_jsonb(st)->>'upi_id') AS upi_id,
             COALESCE(st.currency, 'INR') AS currency,
             COALESCE(st.timezone, 'Asia/Kolkata') AS timezone,
             o.subtotal,
@@ -471,8 +475,13 @@ export default async function handler(req, res) {
           s.feature_flags,
           sm.role,
           COALESCE(st.shop_name, s.name) AS shop_name,
+          st.shop_address,
+          st.shop_phone,
+          st.gst_number,
+          st.bill_footer,
           st.shop_logo_url,
           st.payment_qr_url,
+          (to_jsonb(st)->>'upi_id') AS upi_id,
           COALESCE(st.currency, 'INR') AS currency,
           COALESCE(st.timezone, 'Asia/Kolkata') AS timezone,
           COALESCE(st.opening_status, true) AS opening_status,
@@ -499,6 +508,7 @@ export default async function handler(req, res) {
         bill_footer: m.bill_footer || 'Thank you for shopping with us!',
         shop_logo_url: m.shop_logo_url,
         payment_qr_url: m.payment_qr_url,
+        upi_id: m.upi_id || '',
         currency: m.currency,
         timezone: m.timezone,
         opening_status: m.opening_status,
@@ -646,17 +656,63 @@ export default async function handler(req, res) {
         return sendJson(res, 200, { valid: verifySecret(String(body.pin || '').trim(), hash) });
       }
 
-      // Payment QR URL
+      // Payment QR URL & optional UPI ID for direct tap-to-pay
       if (pathname === '/api/admin/payment-qr' && method === 'POST') {
         requireAdmin(auth);
         requireLicenseAndFeature(auth, 'qr_payment');
         const body = await readJsonBody(req);
-        const qrUrl = String(body.payment_qr_url || '').trim() || null;
-        if (!isValidHttpUrl(qrUrl)) {
+        const qrUrl = body.payment_qr_url !== undefined
+          ? (String(body.payment_qr_url || '').trim() || null)
+          : undefined;
+        const upiId = body.upi_id !== undefined
+          ? (String(body.upi_id || '').trim() || null)
+          : undefined;
+
+        if (qrUrl !== undefined && !isValidHttpUrl(qrUrl)) {
           return sendJson(res, 400, { error: 'Payment QR URL must start with http:// or https://' });
         }
-        await sql`UPDATE public.settings SET payment_qr_url = ${qrUrl} WHERE shop_id = ${shopId}::UUID`;
-        return sendJson(res, 200, { payment_qr_url: qrUrl });
+        if (upiId !== undefined && upiId !== null && !/^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$/.test(upiId)) {
+          return sendJson(res, 400, { error: 'Enter a valid UPI ID (e.g. shopname@okicici).' });
+        }
+
+        const curRows = await sql`
+          SELECT payment_qr_url, (to_jsonb(settings)->>'upi_id') AS upi_id
+          FROM public.settings
+          WHERE shop_id = ${shopId}::UUID
+          LIMIT 1
+        `;
+        const nextQrUrl = qrUrl !== undefined ? qrUrl : (curRows[0]?.payment_qr_url || null);
+        const nextUpiId = upiId !== undefined ? upiId : (curRows[0]?.upi_id || null);
+
+        if (upiId === undefined || upiId === curRows[0]?.upi_id) {
+          await sql`
+            UPDATE public.settings
+            SET payment_qr_url = ${nextQrUrl}
+            WHERE shop_id = ${shopId}::UUID
+          `;
+        } else {
+          try {
+            await sql`
+              UPDATE public.settings
+              SET payment_qr_url = ${nextQrUrl},
+                  upi_id = ${nextUpiId}
+              WHERE shop_id = ${shopId}::UUID
+            `;
+          } catch (pgErr) {
+            if (pgErr?.code === '42703') {
+              await sql`
+                UPDATE public.settings
+                SET payment_qr_url = ${nextQrUrl}
+                WHERE shop_id = ${shopId}::UUID
+              `;
+              return sendJson(res, 400, {
+                error: 'QR URL saved, but run neon/migrations/004_upi_id.sql in Neon SQL Editor to enable UPI ID tap-to-pay.',
+              });
+            }
+            throw pgErr;
+          }
+        }
+        return sendJson(res, 200, { payment_qr_url: nextQrUrl, upi_id: nextUpiId });
       }
 
       // Demo cleanup
@@ -869,7 +925,7 @@ export default async function handler(req, res) {
 
       // Orders & Bills (supports search by Bill No, Token, Customer, Phone, or Item Name)
       if (pathname === '/api/admin/orders' && method === 'GET') {
-        const statusFilter = (url.searchParams.get('status') || 'ACTIVE').toUpperCase();
+        const statusFilter = (url.searchParams.get('status') || 'UNPAID').toUpperCase();
         const searchQ = (url.searchParams.get('q') || '').trim();
         const likePattern = searchQ ? `%${searchQ}%` : null;
         const page = Math.max(0, Number.parseInt(url.searchParams.get('page') || '0', 10) || 0);
@@ -880,8 +936,13 @@ export default async function handler(req, res) {
         const offset = page * pageSize;
 
         // When searching by bill no/item/phone, search across all non-archived bills unless narrowed
-        const effectiveFilter = likePattern && statusFilter === 'ACTIVE' ? 'ALL' : statusFilter;
+        const effectiveFilter =
+          likePattern && (statusFilter === 'ACTIVE' || statusFilter === 'UNPAID')
+            ? 'ALL'
+            : statusFilter;
         const isActive = effectiveFilter === 'ACTIVE';
+        const isUnpaid = effectiveFilter === 'UNPAID';
+        const isPaid = effectiveFilter === 'PAID';
         const isAll = effectiveFilter === 'ALL';
         const ascending = !likePattern && ['ACTIVE', 'PENDING', 'PREPARING', 'READY'].includes(effectiveFilter);
 
@@ -891,9 +952,11 @@ export default async function handler(req, res) {
           WHERE o.shop_id = ${shopId}::UUID
             AND o.archived_at IS NULL
             AND (
-              (${isActive} AND o.order_status IN ('PENDING', 'PREPARING', 'READY'))
+              (${isUnpaid} AND o.order_status <> 'CANCELLED' AND o.payment_status = 'UNPAID')
+              OR (${isPaid} AND o.order_status <> 'CANCELLED' AND o.payment_status = 'PAID')
+              OR (${isActive} AND o.order_status IN ('PENDING', 'PREPARING', 'READY'))
               OR ${isAll}
-              OR (NOT ${isActive} AND NOT ${isAll} AND o.order_status = ${effectiveFilter})
+              OR (NOT ${isUnpaid} AND NOT ${isPaid} AND NOT ${isActive} AND NOT ${isAll} AND o.order_status = ${effectiveFilter})
             )
             AND (
               ${likePattern}::TEXT IS NULL
@@ -939,9 +1002,11 @@ export default async function handler(req, res) {
           WHERE o.shop_id = ${shopId}::UUID
             AND o.archived_at IS NULL
             AND (
-              (${isActive} AND o.order_status IN ('PENDING', 'PREPARING', 'READY'))
+              (${isUnpaid} AND o.order_status <> 'CANCELLED' AND o.payment_status = 'UNPAID')
+              OR (${isPaid} AND o.order_status <> 'CANCELLED' AND o.payment_status = 'PAID')
+              OR (${isActive} AND o.order_status IN ('PENDING', 'PREPARING', 'READY'))
               OR ${isAll}
-              OR (NOT ${isActive} AND NOT ${isAll} AND o.order_status = ${effectiveFilter})
+              OR (NOT ${isUnpaid} AND NOT ${isPaid} AND NOT ${isActive} AND NOT ${isAll} AND o.order_status = ${effectiveFilter})
             )
             AND (
               ${likePattern}::TEXT IS NULL
@@ -1013,7 +1078,7 @@ export default async function handler(req, res) {
             ${discount},
             ${payStatus},
             ${payMethod},
-            ${Boolean(body.markCompleted)},
+            ${payStatus === 'PAID' ? true : Boolean(body.markCompleted)},
             NULL,
             ${billShopName},
             ${billShopAddress},
@@ -1099,9 +1164,18 @@ export default async function handler(req, res) {
         const rows = await sql`
           UPDATE public.orders
           SET payment_status = ${payStatus},
-              payment_method = ${payStatus === 'PAID' ? payMethod : null}
+              payment_method = ${payStatus === 'PAID' ? payMethod : null},
+              order_status = CASE
+                WHEN order_status = 'CANCELLED' THEN 'CANCELLED'
+                WHEN ${payStatus} = 'PAID' THEN 'COMPLETED'
+                ELSE 'PENDING'
+              END,
+              completed_at = CASE
+                WHEN ${payStatus} = 'PAID' THEN COALESCE(completed_at, now())
+                ELSE NULL
+              END
           WHERE shop_id = ${shopId}::UUID AND id = ${orderId}::UUID
-          RETURNING id, order_status, payment_status, payment_method, updated_at
+          RETURNING id, order_status, payment_status, payment_method, completed_at, updated_at
         `;
         return sendJson(res, 200, rows[0]);
       }

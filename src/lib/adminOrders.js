@@ -2,7 +2,7 @@ import { ORDERS_PAGE_SIZE } from '../config/constants';
 import { apiRequest } from './api';
 
 export async function fetchOrdersPage({
-  statusFilter = 'ACTIVE',
+  statusFilter = 'UNPAID',
   search = '',
   page = 0,
   pageSize = ORDERS_PAGE_SIZE,
